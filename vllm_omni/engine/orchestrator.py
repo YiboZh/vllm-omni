@@ -3651,6 +3651,22 @@ class OrchestratorBase:
             # async-chunk may have prewarmed stages past this one; they will
             # never receive input, so abort them instead of waiting for timeout.
             prewarmed_downstream = any(stage > src_stage_id for stage in req_state.stage_submit_ts)
+            if req_state.yield_stage_id == src_stage_id and self.stage_pools[src_stage_id].final_output:
+                await self.output_async_queue.put(
+                    OutputMessage(
+                        request_id=req_id,
+                        stage_id=src_stage_id,
+                        replica_id=src_replica_id if src_replica_id is not None else 0,
+                        engine_outputs=output,
+                        metrics=None,
+                        finished=True,
+                        stage_submit_ts=req_state.stage_submit_ts.get(src_stage_id),
+                    )
+                )
+                await self._cleanup_request_ids(
+                    [req_id, *self._cfg_tracker.cleanup_parent(req_id)], abort=prewarmed_downstream
+                )
+                return
             final_pool = self.stage_pools[final_stage_id]
             final_output_type = self.stage_metadata[final_stage_id].final_output_type
             terminal_output = _build_terminal_empty_output(

@@ -1040,7 +1040,7 @@ def test_qwen2_5_omni_thinker2talker_token_only_smoke() -> None:
 
     class _Wrap:
         def __init__(self, prompt_tids, rid):
-            self.outputs = [object()]
+            self.outputs = [SimpleNamespace(cumulative_token_ids=[6, 7])]
             self.prompt_token_ids = prompt_tids
             self.request_id = rid
 

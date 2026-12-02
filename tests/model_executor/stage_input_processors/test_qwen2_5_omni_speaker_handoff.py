@@ -31,7 +31,11 @@ def _request(speaker: str | None, **fields) -> SimpleNamespace:
 
 @pytest.mark.parametrize(("prompt", "speaker"), PROMPTS)
 def test_thinker2talker_token_only_copies_prompt_speaker(prompt, speaker) -> None:
-    thinker_output = SimpleNamespace(request_id="req-0", prompt_token_ids=[1, 2, 3])
+    thinker_output = SimpleNamespace(
+        request_id="req-0",
+        prompt_token_ids=[1, 2, 3],
+        outputs=[SimpleNamespace(cumulative_token_ids=[4, 5])],
+    )
 
     [talker_prompt] = thinker2talker_token_only([thinker_output], prompt)
 
@@ -57,14 +61,14 @@ def test_full_payloads_forward_request_speaker(speaker) -> None:
     thinker_request = _request(
         speaker,
         prompt_token_ids=[1, 2, 3],
-        output_token_ids=[4],
-        all_token_ids=[1, 2, 3, 4],
+        output_token_ids=[4, 5],
+        all_token_ids=[1, 2, 3, 4, 5],
         status=None,
         sampling_params=None,
     )
     talker_request = _request(speaker, output_token_ids=[10, 11, TALKER_CODEC_END_TOKEN_ID])
 
-    talker_payload = thinker2talker_full_payload(None, {"hidden": torch.zeros(4, 2)}, thinker_request)
+    talker_payload = thinker2talker_full_payload(None, {"hidden": torch.zeros(5, 2)}, thinker_request)
     code2wav_payload = talker2code2wav_full_payload(None, {}, talker_request)
 
     assert talker_payload.get("speaker") == speaker
