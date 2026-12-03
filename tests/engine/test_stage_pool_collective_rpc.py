@@ -10,7 +10,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from vllm.config import VllmConfig
 
+from vllm_omni.config.model import OmniModelConfig
 from vllm_omni.engine.stage_pool import StagePool
 
 pytestmark = [pytest.mark.core_model]
@@ -183,18 +185,37 @@ def test_abort_requests_does_not_commit_op_state_when_engine_abort_fails():
 
 
 @pytest.mark.cpu
-def test_release_request_resources_skips_without_async_chunk():
+@pytest.mark.parametrize(
+    ("async_chunk", "use_v2_model_runner", "supports_native_mrv2_data_plane", "released"),
+    [
+        (False, False, False, False),
+        (False, True, False, False),
+        (False, True, True, True),
+        (True, False, False, True),
+    ],
+)
+def test_release_request_resources_runs_when_a_stage_can_leave_unread_segments(
+    async_chunk, use_v2_model_runner, supports_native_mrv2_data_plane, released
+):
     async def run() -> None:
         call = AsyncMock()
+        stage_vllm_config = object.__new__(VllmConfig)
+        stage_vllm_config.model_config = object.__new__(OmniModelConfig)
+        stage_vllm_config.model_config.async_chunk = async_chunk
+        stage_vllm_config.model_config.use_v2_model_runner = use_v2_model_runner
+        stage_vllm_config.model_config.supports_native_mrv2_data_plane = supports_native_mrv2_data_plane
         pool = StagePool(
             0,
             [SimpleNamespace(call_utility_async=call)],  # type: ignore[list-item]
-            stage_vllm_config=SimpleNamespace(model_config=SimpleNamespace(async_chunk=False)),
+            stage_vllm_config=stage_vllm_config,
         )
 
         pool.schedule_release_request_resources(["req-1"])
         await asyncio.sleep(0.01)
-        call.assert_not_awaited()
+        if released:
+            call.assert_awaited_once_with("omni_release_request_resources", ["req-1"])
+        else:
+            call.assert_not_awaited()
 
     asyncio.run(run())
 
